@@ -124,7 +124,7 @@ private fun HomeScreen(app: SpiraApp, today: Long, go: (String) -> Unit) {
         IconButton({ go("light") }) { Icon(Icons.Rounded.WbSunny, "Light meter") }
         IconButton({ go("settings") }) { Icon(Icons.Rounded.Settings, "Settings") }
     }, { ExtendedFloatingActionButton(text = { Text("Add a plant") }, icon = { Icon(Icons.Rounded.Add, null) }, onClick = { go("edit") }) }) {
-        if (app.store.unreadable) Text("Spira couldn't read your plants. The old file is kept. You can restore a backup in Settings.", color = MaterialTheme.colorScheme.error)
+        if (app.held) Text("Spira couldn't read your plants, so backups are paused. Your backup is as it was. In Settings, restore it or choose a file.", color = MaterialTheme.colorScheme.error)
         app.backup.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         app.deleted?.let { gone ->
             Row(verticalAlignment = Alignment.CenterVertically) {

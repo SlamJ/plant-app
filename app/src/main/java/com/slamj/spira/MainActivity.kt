@@ -35,7 +35,7 @@ class Store(private val app: SpiraApp) {
     }
 
     /** Puts a backup in the place of what is here. */
-    fun restore(from: Data) { unreadable = false; app.hold(false); change { from } }
+    fun restore(from: Data) { unreadable = false; app.hold(false); app.deleted = null; change { from } }
 
     fun change(tellKlar: Boolean = true, f: Data.() -> Data) {
         val new = data.f()
@@ -59,6 +59,7 @@ class SpiraApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        held = state.getBoolean("hold", false)
         store = Store(this); backup = Backup(this, scope); updates = Updates(this, scope)
         sweep()
     }
@@ -72,8 +73,8 @@ class SpiraApp : Application() {
 
     private val state by lazy { getSharedPreferences("state", MODE_PRIVATE) }
     /** After an unreadable file: no backups and no tidying of photos until you restore or choose a file. */
-    val held get() = state.getBoolean("hold", false)
-    fun hold(on: Boolean) = state.edit().putBoolean("hold", on).apply()
+    var held by mutableStateOf(false); private set
+    fun hold(on: Boolean) { held = on; state.edit().putBoolean("hold", on).apply() }
 
     fun tellKlar() = sendBroadcast(Intent("com.slamj.klar.PLANTS_CHANGED").setPackage("com.slamj.klar"))
     fun hasKlar() = packageManager.getLaunchIntentForPackage("com.slamj.klar") != null

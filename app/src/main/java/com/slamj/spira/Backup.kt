@@ -85,7 +85,7 @@ class Backup(private val app: SpiraApp, private val scope: CoroutineScope) {
     var offer by mutableStateOf<Pair<Uri, Data>?>(null)
 
     fun choose(to: Uri) = scope.launch {
-        val there = if (app.store.data.plants.isEmpty()) restore(to) else null
+        val there = if (app.held || app.store.data.plants.isEmpty()) restore(to) else null
         if (there != null && there.plants.isNotEmpty()) offer = to to there else use(to)
     }
 
