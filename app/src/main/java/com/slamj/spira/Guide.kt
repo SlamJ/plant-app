@@ -9,10 +9,24 @@ data class Species(
     val id: String, val name: String, val latin: String, val water: Int, val feed: Int, val light: Light, val least: Light,
     val soak: String, val tip: String, val dryAir: Boolean = false,
 ) {
+    /** What to know with pets or small children about. */
+    val safety get() = when (id) {
+        in POISONOUS -> "Poisonous if chewed. Keep it away from pets and small children."
+        "herb" -> "Chives are poisonous to cats and dogs. Mint can upset them too."
+        "succulent", "cactus", "other" -> "Some plants like this are poisonous or prickly. Check yours if pets or small children can reach it."
+        else -> "Not known to be poisonous to pets or people."
+    }
+    val edible get() = id in setOf("lemon", "basil", "herb")
+
     /** Plants that store water and rot easily. */
     val thrifty get() = water >= 14
 }
 
+private val POISONOUS = setOf(
+    "monstera", "pothos", "philodendron", "snake", "zz", "peacelily", "aglaonema", "dieffenbachia", "rubber", "fiddle", "benjamin",
+    "dracaena", "yucca", "ivy", "anthurium", "begonia", "kalanchoe", "aloe", "jade", "tradescantia", "syngonium", "schefflera",
+    "croton", "alocasia", "lemon",
+)
 private const val TOP = "when the top 2–3 cm are dry"
 private const val DAMP = "when the surface is just dry, never bone dry"
 private const val HALF = "when the soil is dry halfway down"

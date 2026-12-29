@@ -24,15 +24,18 @@ fun today() = LocalDate.now().toEpochDay()
 class Store(private val app: SpiraApp) {
     private val file = AtomicFile(File(app.filesDir, "spira.json"))
     /** The file was there but could not be read. It is kept beside the new one. */
-    var unreadable = false; private set
+    var unreadable by mutableStateOf(false); private set
     var data by mutableStateOf(load()); private set
 
     private fun load(): Data {
         if (!file.baseFile.exists()) return Data()
         return try { read(String(file.readFully())) } catch (e: Exception) {
-            file.baseFile.copyTo(File(app.filesDir, "spira-unreadable-${System.currentTimeMillis()}.json"), true); unreadable = true; Data()
+            file.baseFile.copyTo(File(app.filesDir, "spira-unreadable-${System.currentTimeMillis()}.json"), true); unreadable = true; app.hold(true); Data()
         }
     }
+
+    /** Puts a backup in the place of what is here. */
+    fun restore(from: Data) { unreadable = false; app.hold(false); change { from } }
 
     fun change(tellKlar: Boolean = true, f: Data.() -> Data) {
         val new = data.f()
@@ -50,6 +53,8 @@ class SpiraApp : Application() {
     lateinit var updates: Updates
     lateinit var backup: Backup
     val photos get() = File(filesDir, "photos")
+    /** The plant you deleted last, while the app runs. */
+    var deleted by mutableStateOf<Plant?>(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -60,10 +65,15 @@ class SpiraApp : Application() {
 
     /** Photos no plant uses any more. Not when the plants could not be read. */
     private fun sweep() {
-        if (store.unreadable || photos.list().isNullOrEmpty()) return
+        if (held || photos.list().isNullOrEmpty()) return
         val used = store.data.plants.map { it.photo }.toSet()
         photos.listFiles()?.filter { it.name !in used && System.currentTimeMillis() - it.lastModified() > 86_400_000 }?.forEach { it.delete() }
     }
+
+    private val state by lazy { getSharedPreferences("state", MODE_PRIVATE) }
+    /** After an unreadable file: no backups and no tidying of photos until you restore or choose a file. */
+    val held get() = state.getBoolean("hold", false)
+    fun hold(on: Boolean) = state.edit().putBoolean("hold", on).apply()
 
     fun tellKlar() = sendBroadcast(Intent("com.slamj.klar.PLANTS_CHANGED").setPackage("com.slamj.klar"))
     fun hasKlar() = packageManager.getLaunchIntentForPackage("com.slamj.klar") != null

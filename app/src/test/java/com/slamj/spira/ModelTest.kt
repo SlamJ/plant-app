@@ -68,6 +68,27 @@ class ModelTest {
         val d = one(watered = null).done(1, 2, may).setJob(1, 2, 0, may)
         assertEquals(may + 8, d.done(1, 2, may).water.due)
     }
+    @Test fun undoingFoodKeepsWhatWaterTaught() {
+        val d = one(watered = null).done(1, 3, may).wasDry(1, may).undo(1, 3)
+        assertTrue(d.p.factor < 1)
+    }
+    @Test fun tooMuchWaterPushesTheNextOneAwayOnce() {
+        val over = DOCTOR_CAUSES.first { it.title == "Too much water" }
+        val d = one(watered = null).advise(1, over, true, may)
+        assertTrue(d.water.due!! >= may + 3); assertEquals(may, d.p.jobs.last().due)
+        val again = d.advise(1, over, false, may)
+        assertEquals(d.p.factor, again.p.factor, 0.0001); assertEquals(d.p.jobs, again.p.jobs)
+    }
+    @Test fun tooLittleWaterMakesWaterDueToday() {
+        val d = one().advise(1, DOCTOR_CAUSES.first { it.title == "Too little water" }, true, may)
+        assertEquals(may, d.water.due); assertEquals(2, d.p.jobs.size)
+    }
+    @Test fun foodWaitsForMarch() = assertEquals(LocalDate.of(2027, 3, 1).toEpochDay(), adviceDay(DOCTOR_CAUSES.first { it.feeds }, dec))
+    @Test fun klarCanSayTheSoilIsWet() {
+        assertEquals(may + 2, one(watered = null).report("wet", "1:2", may).water.due)
+        one(watered = null).let { assertSame(it, it.report("wet", "1:3", may)) }
+    }
+    @Test fun aDeleteCanBeTakenBack() = one().let { assertEquals(it.plants, it.removePlant(1).putBack(it.p).plants) }
     @Test fun klarReadsAndReports() {
         var d = one(watered = null)
         val shared = d.shared(may)

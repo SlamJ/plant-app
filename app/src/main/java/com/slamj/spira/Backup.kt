@@ -67,6 +67,7 @@ class Backup(private val app: SpiraApp, private val scope: CoroutineScope) {
 
     private suspend fun write() {
         val to = file ?: return
+        if (app.held) return
         val data = app.store.data
         val ok = withContext(Dispatchers.IO) {
             runCatching {
@@ -80,12 +81,21 @@ class Backup(private val app: SpiraApp, private val scope: CoroutineScope) {
         problem = null; at = now; kept.edit().putString("at", now).putBoolean("due", false).apply()
     }
 
+    /** A backup with plants, chosen while the app had none. It is only used once you restore it, so it is never written over. */
+    var offer by mutableStateOf<Pair<Uri, Data>?>(null)
+
+    fun choose(to: Uri) = scope.launch {
+        val there = if (app.store.data.plants.isEmpty()) restore(to) else null
+        if (there != null && there.plants.isNotEmpty()) offer = to to there else use(to)
+    }
+
     fun use(to: Uri) {
         val both = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         val old = file
         runCatching { app.contentResolver.takePersistableUriPermission(to, both) }
         if (old != null && old != to) runCatching { app.contentResolver.releasePersistableUriPermission(old, both) }
-        file = to; kept.edit().putString("file", to.toString()).apply(); soon(0)
+        file = to; kept.edit().putString("file", to.toString()).apply()
+        app.hold(false); soon(0)
     }
 
     /** What is in the file, or null if it isn't a backup of this app. */

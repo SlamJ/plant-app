@@ -126,6 +126,12 @@ private fun HomeScreen(app: SpiraApp, today: Long, go: (String) -> Unit) {
     }, { ExtendedFloatingActionButton(text = { Text("Add a plant") }, icon = { Icon(Icons.Rounded.Add, null) }, onClick = { go("edit") }) }) {
         if (app.store.unreadable) Text("Spira couldn't read your plants. The old file is kept. You can restore a backup in Settings.", color = MaterialTheme.colorScheme.error)
         app.backup.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        app.deleted?.let { gone ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Deleted ${gone.name}", Modifier.weight(1f), color = muted)
+                TextButton({ app.store.change { putBack(gone) }; app.deleted = null }) { Text("Undo") }
+            }
+        }
         if (data.plants.isEmpty()) {
             Text("No plants yet", style = type.headlineSmall)
             Text("Add your first plant. Spira suggests when to water it, and learns from how the soil is.", color = muted)
@@ -219,7 +225,8 @@ private fun PlantScreen(app: SpiraApp, p: Plant, today: Long, go: (String) -> Un
         Heading("About ${if (p.species == "other") "this plant" else p.kind.name.lowercase()}")
         Box1 {
             if (p.kind.latin.isNotEmpty()) Text(p.kind.latin, color = muted)
-            Text("Likes ${p.kind.light.label.lowercase()} light. ${p.kind.tip}")
+            Text("Likes ${p.kind.light.phrase}. ${p.kind.tip}")
+            Text(p.kind.safety)
             if (p.light < p.kind.least) Text("This spot may be too dark for it.", color = MaterialTheme.colorScheme.error)
             if (p.light > p.kind.light) Text("This spot may be too bright for it.", color = MaterialTheme.colorScheme.error)
             if (!p.drains) Text("The pot has no hole, so water with care.", color = muted)
@@ -234,7 +241,7 @@ private fun PlantScreen(app: SpiraApp, p: Plant, today: Long, go: (String) -> Un
         }
         if (!all && p.log.size > 8) TextButton({ all = true }) { Text("Show all ${p.log.size}") }
     }
-    if (delete) Confirm("Delete ${p.name}?", "Its photo, history and reminders go too.", "Delete", { delete = false }) { back(); store.change { removePlant(p.id) } }
+    if (delete) Confirm("Delete ${p.name}?", "Its photo, history and reminders go too.", "Delete", { delete = false }) { back(); app.deleted = p; store.change { removePlant(p.id) } }
     setting?.let { jobId ->
         val j = p.job(jobId)
         if (j != null) JobDialog(p, j, today, { setting = null }, { every, due -> store.change { setJob(p.id, j.id, every, due) }; setting = null }) { store.change { removeJob(p.id, j.id) }; setting = null }
@@ -390,7 +397,8 @@ private fun DoctorScreen(app: SpiraApp, p: Plant, today: Long, back: () -> Unit)
     var asked by rememberSaveable { mutableStateOf(false) }
     // The tasks added from here, so each is added once.
     var added by rememberSaveable(stateSaver = listSaver<List<String>, String>({ it }, { it })) { mutableStateOf(listOf<String>()) }
-    Page("What's wrong with ${p.name}?", { if (asked) asked = false else back() }) {
+    // Its own page for the answer, so that it opens at the top.
+    key(asked) { Page("What's wrong with ${p.name}?", { if (asked) asked = false else back() }) {
         BackHandler(asked) { asked = false }
         if (!asked) {
             Text("Tap everything you see.", color = muted)
@@ -412,20 +420,19 @@ private fun DoctorScreen(app: SpiraApp, p: Plant, today: Long, back: () -> Unit)
                     Text(f.cause.fix)
                     val done = f.cause.title in added
                     OutlinedButton({
+                        // The watering changes once, however many of these you add.
+                        val adjust = found.none { it.cause.title in added && it.cause.water != 0 }
                         added = added + f.cause.title
-                        app.store.change {
-                            val d = note(p.id, "Checked: ${f.cause.title.lowercase()}", today).addJob(p.id, Kind.OTHER, f.cause.task, 0, today)
-                            // Water more seldom or more often from now on.
-                            if (f.cause.water == 0) d else d.edit(p.id) { it.copy(factor = (it.factor * if (f.cause.water > 0) 1.2 else 0.85).coerceIn(0.5, 2.0)) }.reschedule(p.id, today)
-                        }
+                        app.store.change { advise(p.id, f.cause, adjust, today) }
                     }, enabled = !done) { Text(if (done) "Added" else "Add to my to-dos") }
-                    if (f.cause.water != 0) Text("Adding it also makes Spira water ${if (f.cause.water > 0) "less" else "more"} often.", style = type.bodySmall, color = muted)
+                    adviceDay(f.cause, today).let { if (it > today) Text("It goes on the list for ${dayText(it, today)}.", style = type.bodySmall, color = muted) }
+                    if (f.cause.water != 0) Text("Adding it also makes Spira water ${if (f.cause.water > 0) "later and less" else "today and more"} often.", style = type.bodySmall, color = muted)
                 }
             }
             Text("These are rules of thumb. Check the plant itself before doing anything drastic.", color = muted)
             OutlinedButton({ asked = false }) { Text("Change my answers") }
         }
-    }
+    } }
 }
 
 // Light
@@ -464,9 +471,9 @@ private fun LightScreen(app: SpiraApp, p: Plant?, today: Long, back: () -> Unit)
             val kind = p.kind
             Box1 {
                 Text(when {
-                    level == null || level < kind.least -> "Too dark for ${kind.name.lowercase()} right now. It likes ${kind.light.label.lowercase()} light."
-                    level > kind.light -> "Brighter than ${kind.name.lowercase()} likes. It likes ${kind.light.label.lowercase()} light."
-                    level < kind.light -> "It will manage here, but likes ${kind.light.label.lowercase()} light best."
+                    level == null || level < kind.least -> "Too dark for ${kind.name.lowercase()} right now. It likes ${kind.light.phrase}."
+                    level > kind.light -> "Brighter than ${kind.name.lowercase()} likes. It likes ${kind.light.phrase}."
+                    level < kind.light -> "It will manage here, but likes ${kind.light.phrase} best."
                     else -> "Just right for ${kind.name.lowercase()}."
                 })
                 val set = level ?: Light.LOW
@@ -486,7 +493,7 @@ private fun SettingsScreen(app: SpiraApp, today: Long, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     var found by remember { mutableStateOf<Data?>(null) }
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
-    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { if (it != null) backup.use(it) }
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { if (it != null) backup.choose(it) }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch { found = backup.restore(uri); problem = if (found == null) "That isn't a backup from Spira." else null }
     }
@@ -513,9 +520,11 @@ private fun SettingsScreen(app: SpiraApp, today: Long, back: () -> Unit) {
         now.found?.let { r -> Button({ updates.install(r) }, enabled = now.step == UpdateStep.FOUND) { Text("Update to ${r.name}") } }
         now.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
-    found?.let { data ->
-        Confirm("Restore this backup?", "Plants in the backup: ${data.plants.size}. They take the place of the ones you have now (${app.store.data.plants.size}).", "Restore", { found = null }) {
-            app.store.change { data.tidy(today) }
+    val offer = backup.offer
+    (found ?: offer?.second)?.let { data ->
+        Confirm("Restore this backup?", "Plants in the backup: ${data.plants.size}. They take the place of the ones you have now (${app.store.data.plants.size}).", "Restore", { found = null; backup.offer = null }) {
+            app.store.restore(data.tidy(today))
+            offer?.let { backup.use(it.first) }
         }
     }
 }

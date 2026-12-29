@@ -16,6 +16,14 @@ class DiagnoseTest {
     @Test fun websAreMites() = assertEquals("Spider mites", top(setOf(Symptom.WEBS)))
     @Test fun mushAndSmellIsRot() = assertEquals("Root rot", top(setOf(Symptom.MUSHY, Symptom.SMELL), Soil.WET))
     @Test fun brownTipsOnAFernIsDryAir() = assertEquals("Air too dry", top(setOf(Symptom.BROWN_TIPS), Soil.MOIST, plant("fern", Light.MEDIUM)))
+    @Test fun aPotWithoutAHoleIsNeverFlushed() {
+        val closed = plant(drains = false)
+        Symptom.entries.forEach { s -> Soil.entries.forEach { soil -> diagnose(closed, setOf(s), soil, may).forEach {
+            assertFalse(it.cause.fix, "runs out of the bottom" in it.cause.fix || "Flush the pot" in it.cause.fix)
+        } } }
+    }
+    @Test fun foodPlantsGetAWarningWithSprays() = assertTrue("You eat this" in diagnose(plant("basil", Light.SUN), setOf(Symptom.BUGS), Soil.MOIST, may).first().cause.fix)
+    @Test fun droopingWithUnknownSoilDoesNotStartWithASoak() = assertEquals("Too much water", top(setOf(Symptom.DROOPING)))
     @Test fun nothingSeenSaysNothing() = assertTrue(diagnose(plant(), emptySet(), Soil.WET, may).isEmpty())
     @Test fun everyFindingSaysWhyAndEverySymptomFindsSomething() {
         Symptom.entries.forEach { s ->

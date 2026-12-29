@@ -33,7 +33,8 @@ class CareProvider : ContentProvider() {
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor {
         klarOnly()
-        val all = onMain { it.data.shared(today()) }
+        // Saying nothing is safer than saying there are no plants.
+        val all = onMain { if (it.unreadable) null else it.data.shared(today()) } ?: throw IllegalStateException("The plants could not be read.")
         return MatrixCursor(arrayOf("key", "title", "due", "done")).apply { all.forEach { addRow(arrayOf<Any?>(it.key, it.title, it.due, it.done)) } }
     }
 

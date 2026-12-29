@@ -13,6 +13,9 @@ enum class Light(val label: String, val hint: String) {
     SUN("Direct sun", "The sun shines on the leaves for hours"),
 }
 
+/** "Likes bright light", but "likes direct sun". */
+val Light.phrase get() = if (this == Light.SUN) "direct sun" else "${label.lowercase()} light"
+
 enum class Kind(val label: String) { WATER("Water"), FEED("Feed"), REPOT("Repot"), TURN("Turn"), MIST("Mist"), OTHER("To do") }
 
 /** What a job was before the last thing you did with it, to take that back. */
@@ -89,6 +92,8 @@ fun Data.addPlant(p: Plant, watered: Int?, today: Long): Data {
 }
 
 fun Data.removePlant(id: Long) = copy(plants = plants.filter { it.id != id })
+/** Takes back a delete. */
+fun Data.putBack(p: Plant) = if (plant(p.id) != null) this else copy(plants = plants + p, last = maxOf(last, p.id))
 
 /** A new thing to do with a plant. */
 fun Data.addJob(plant: Long, kind: Kind, title: String, every: Int, due: Long): Data =
@@ -162,7 +167,7 @@ fun Data.undo(plant: Long, job: Long): Data {
     val j = plant(plant)?.job(job) ?: return this
     val b = j.before ?: return this
     return edit(plant) { p ->
-        p.copy(factor = b.factor, jobs = p.jobs.map { if (it.id == job) it.copy(due = b.due, last = b.last, before = null) else it }, log = p.log.filter { it.id != b.entry })
+        p.copy(factor = if (j.kind == Kind.WATER) b.factor else p.factor, jobs = p.jobs.map { if (it.id == job) it.copy(due = b.due, last = b.last, before = null) else it }, log = p.log.filter { it.id != b.entry })
     }
 }
 
@@ -194,12 +199,12 @@ fun Data.shared(today: Long): List<Shared> = plants.flatMap { p ->
     }
 }
 
-/** What Klar says you did: "done", "undo" or "skip". */
+/** What Klar says you did: "done", "undo", "skip" or, for water, "wet" (the soil still is). */
 fun Data.report(what: String, key: String, today: Long): Data {
     val ids = key.split(":").mapNotNull { it.toLongOrNull() }
     if (ids.size != 2) return this
     val (p, j) = ids
-    return when (what) { "done" -> done(p, j, today); "undo" -> undo(p, j); "skip" -> skip(p, j, today); else -> this }
+    return when (what) { "done" -> done(p, j, today); "undo" -> undo(p, j); "skip" -> skip(p, j, today); "wet" -> if (plant(p)?.water?.id == j) stillWet(p, today) else this; else -> this }
 }
 
 // The file
@@ -237,3 +242,25 @@ fun Data.tidy(today: Long): Data {
     fun over(j: Job) = j.due == null && (j.last ?: 0) < today
     return if (plants.none { p -> p.jobs.any(::over) }) this else copy(plants = plants.map { p -> p.copy(jobs = p.jobs.filterNot(::over)) })
 }
+
+/**
+ * Puts what a diagnosis suggests on the list. With [adjust] it also changes the watering: for too much water the next one waits,
+ * for too little the plant's own water job is due today, so that ticking it counts.
+ */
+fun Data.advise(plant: Long, cause: Cause, adjust: Boolean, today: Long): Data {
+    val p = plant(plant) ?: return this
+    var d = note(plant, "Checked: ${cause.title.lowercase()}", today)
+    if (adjust && cause.water != 0) d = d.edit(plant) { it.copy(factor = (it.factor * if (cause.water > 0) 1.2 else 0.85).coerceIn(0.5, 2.0)) }.reschedule(plant, today)
+    val water = d.plant(plant)!!.water
+    if (cause.water < 0 && water != null) return d.setJob(plant, water.id, water.every, today)
+    if (adjust && cause.water > 0 && water?.due != null) {
+        val wait = today + maxOf(3, d.plant(plant)!!.interval(water, today) / 4)
+        if (water.due < wait) d = d.setJob(plant, water.id, water.every, wait)
+    }
+    if (p.jobs.any { it.kind == Kind.OTHER && it.title == cause.task && it.due != null }) return d
+    return d.addJob(plant, Kind.OTHER, cause.task, 0, adviceDay(cause, today))
+}
+
+/** Food waits for March, everything else is for today. */
+fun adviceDay(cause: Cause, today: Long): Long = if (!cause.feeds || growing(today)) today else
+    LocalDate.ofEpochDay(today).let { LocalDate.of(if (it.monthValue > 9) it.year + 1 else it.year, 3, 1).toEpochDay() }
