@@ -113,6 +113,9 @@ fun diagnose(p: Plant, seen: Set<Symptom>, soil: Soil, today: Long): List<Findin
     if (p.factor > 1.2) also(OVER, 1, "The soil has often stayed wet")
     if (seen.size > 2 && Symptom.YELLOW_LOWER in seen) add(OLD, -3, "")
 
+    // Carnivorous plants and bulbs in flower are not fed.
+    if (kind.feed == 0) score.remove(HUNGRY)
+
     return score.entries.filter { it.value >= 2 }.sortedByDescending { it.value }.take(3).map { Finding(suited(it.key, p, soil), it.value, why[it.key].orEmpty()) }
 }
 

@@ -11,6 +11,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -380,8 +382,8 @@ private fun SpeciesDialog(close: () -> Unit, pick: (String) -> Unit) {
     AlertDialog(close, title = { Text("What kind?") }, text = {
         Column {
             OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), label = { Text("Search") }, singleLine = true)
-            Column(Modifier.height(360.dp).verticalScroll(rememberScrollState())) {
-                found.forEach { s -> Column(Modifier.fillMaxWidth().clickable { pick(s.id) }.padding(vertical = 10.dp)) { Text(s.name); if (s.latin.isNotEmpty()) Text(s.latin, style = type.bodySmall, color = muted) } }
+            LazyColumn(Modifier.height(360.dp)) {
+                items(found, { it.id }) { s -> Column(Modifier.fillMaxWidth().clickable { pick(s.id) }.padding(vertical = 10.dp)) { Text(s.name); if (s.latin.isNotEmpty()) Text(s.latin, style = type.bodySmall, color = muted) } }
             }
         }
     }, confirmButton = { TextButton(close) { Text("Cancel") } })

@@ -3,6 +3,7 @@
 An Android app that looks after your indoor plants. Spira is Swedish for sprout. There is no account and no server.
 
 - **Your plants**, each with a photo, a spot, what kind it is, and a history of what you did.
+- **194 kinds of plant**, each with how it likes to be looked after. Poison warnings follow the ASPCA's lists for cats and dogs where the plant is on them.
 - **Watering** times suggested from the kind of plant, the season, the light and the pot. Say "Soil still wet" or "Was bone dry" and Spira learns. Feeding pauses in winter.
 - **Anything else to do**: repot, turn, mist or your own, once or repeating.
 - **Something wrong?** Tap what you see and how the soil is. Spira says what is most likely and why, and what to do.

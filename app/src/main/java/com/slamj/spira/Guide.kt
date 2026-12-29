@@ -10,13 +10,18 @@ data class Species(
     val soak: String, val tip: String, val dryAir: Boolean = false,
 ) {
     /** What to know with pets or small children about. */
-    val safety get() = when (id) {
-        in POISONOUS -> "Poisonous if chewed. Keep it away from pets and small children."
-        "herb" -> "Chives are poisonous to cats and dogs. Mint can upset them too."
-        "succulent", "cactus", "other" -> "Some plants like this are poisonous or prickly. Check yours if pets or small children can reach it."
-        else -> "Not known to be poisonous to pets or people."
+    val safety: String get() {
+        val text = when (id) {
+            "herb" -> "Chives are poisonous to cats and dogs. Mint can upset them too."
+            "succulent", "cactus", "other" -> "Some plants like this are poisonous or prickly. Check yours if pets or small children can reach it."
+            in PET_HERBS -> "Poisonous to cats and dogs, according to the ASPCA. Keep it out of their reach."
+            in POISONOUS, in MORE_POISONOUS -> "Poisonous if chewed. Keep it away from pets and small children."
+            in HARMLESS, in MORE_HARMLESS -> "Not poisonous to cats and dogs, according to the ASPCA. Still don't let pets or children eat it."
+            else -> "Not on the ASPCA's lists, so don't count on it being safe. Check before pets or small children can reach it."
+        }
+        return if (id in PRICKLY) "$text It is prickly." else text
     }
-    val edible get() = id in setOf("lemon", "basil", "herb")
+    val edible get() = id in EDIBLE
 
     /** Plants that store water and rot easily. */
     val thrifty get() = water >= 14
@@ -27,15 +32,25 @@ private val POISONOUS = setOf(
     "dracaena", "yucca", "ivy", "anthurium", "begonia", "kalanchoe", "aloe", "jade", "tradescantia", "syngonium", "schefflera",
     "croton", "alocasia", "lemon",
 )
-private const val TOP = "when the top 2–3 cm are dry"
-private const val DAMP = "when the surface is just dry, never bone dry"
-private const val HALF = "when the soil is dry halfway down"
-private const val ALL = "when the soil is dry all the way through"
+private val HARMLESS = setOf(
+    "spider", "palm", "areca", "kentia", "calathea", "prayer", "fern", "birdsnest", "orchid", "violet", "christmas", "haworthia",
+    "hoya", "peperomia", "pilea", "basil",
+)
+private val PET_HERBS = setOf("mint", "parsley", "oregano", "chives", "bay", "tomato")
+private val PRICKLY = setOf("pricklypear", "mammillaria", "barrel", "bunnyears", "crownthorns", "agave", "foxtail")
+private val EDIBLE = setOf(
+    "lemon", "basil", "herb", "chili", "tomato", "strawberry", "rosemary", "thyme", "sage", "oregano", "mint", "parsley", "chives",
+    "lavender", "lemonbalm", "fig", "bay", "olive", "avocado", "ginger", "pineapple", "coffee",
+)
+internal const val TOP = "when the top 2–3 cm are dry"
+internal const val DAMP = "when the surface is just dry, never bone dry"
+internal const val HALF = "when the soil is dry halfway down"
+internal const val ALL = "when the soil is dry all the way through"
 
-private fun s(id: String, name: String, latin: String, water: Int, feed: Int, light: Light, least: Light, soak: String, tip: String, dryAir: Boolean = false) =
+internal fun s(id: String, name: String, latin: String, water: Int, feed: Int, light: Light, least: Light, soak: String, tip: String, dryAir: Boolean = false) =
     Species(id, name, latin, water, feed, light, least, soak, tip, dryAir)
 
-val SPECIES: List<Species> = listOf(
+private val FIRST_SPECIES: List<Species> = listOf(
     s("monstera", "Monstera", "Monstera deliciosa", 8, 30, Light.BRIGHT, Light.MEDIUM, TOP, "Give it a pole to climb and wipe the big leaves now and then."),
     s("pothos", "Pothos", "Epipremnum aureum", 8, 30, Light.MEDIUM, Light.LOW, TOP, "Very forgiving. Cut long vines to make it bushier."),
     s("philodendron", "Heartleaf philodendron", "Philodendron hederaceum", 8, 30, Light.MEDIUM, Light.LOW, TOP, "Easy going. Pinch the tips to keep it full."),
@@ -83,5 +98,8 @@ val SPECIES: List<Species> = listOf(
     s("other", "Something else", "", 8, 45, Light.MEDIUM, Light.LOW, TOP, "Feel the soil before you water, and see how it likes its spot."),
 )
 
-private val byId = SPECIES.associateBy { it.id }
+/** A getter, so that it does not matter which file is read first. */
+val SPECIES: List<Species> by lazy { FIRST_SPECIES + MORE_SPECIES }
+
+private val byId by lazy { SPECIES.associateBy { it.id } }
 fun speciesOf(id: String) = byId[id] ?: byId.getValue("other")

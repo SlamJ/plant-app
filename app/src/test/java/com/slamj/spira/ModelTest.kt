@@ -120,7 +120,13 @@ class ModelTest {
         assertNull(unpack(ByteArrayInputStream("junk".toByteArray()), to))
     }
     @Test fun everyKindOfPlantIsSound() {
+        assertEquals(195, SPECIES.size)
         assertEquals(SPECIES.size, SPECIES.map { it.id }.distinct().size)
+        assertEquals(SPECIES.size, SPECIES.map { it.name.lowercase() }.distinct().size)
+        assertTrue((MORE_POISONOUS intersect MORE_HARMLESS).isEmpty())
+        assertTrue(SPECIES.map { it.id }.containsAll(MORE_POISONOUS + MORE_HARMLESS))
+        assertTrue("Poisonous" in speciesOf("lily").safety); assertTrue("don't count on it" in speciesOf("aeonium").safety)
+        assertTrue("Not poisonous" in speciesOf("thyme").safety); assertTrue("prickly" in speciesOf("bunnyears").safety)
         SPECIES.forEach { assertTrue(it.id, it.water in 2..30 && it.least <= it.light) }
         assertEquals("other", speciesOf("gone").id)
     }
